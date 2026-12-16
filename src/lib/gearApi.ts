@@ -21,6 +21,10 @@ export type Gear = {
   system_id: string | null;
   set_length: string | null;
   category_id: string | null;
+  // Virkende geværer (0–5, kun TeamLazer-anlæg) og note til instruktøren (vises i MY).
+  // Deles med EventDay's gearvælger.
+  working_guns?: number | null;
+  crew_note?: string | null;
   // Vedligehold — findes på den delte gear-tabel (ejes/redigeres primært i CREW),
   // her kun læst til oversigten. Hentes allerede med via select("*").
   maintenance_date?: string | null;

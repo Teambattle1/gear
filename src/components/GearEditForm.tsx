@@ -33,12 +33,16 @@ export default function GearEditForm({
   const [frequency, setFrequency] = useState(item.frequency || "");
   const [batteryChangeDate, setBatteryChangeDate] = useState(item.battery_change_date || "");
   const [emeiNumber, setEmeiNumber] = useState(item.emei_number || "");
+  const [workingGuns, setWorkingGuns] = useState<number | null>(item.working_guns ?? null);
+  const [crewNote, setCrewNote] = useState(item.crew_note || "");
   const [saving, setSaving] = useState(false);
 
   // Buesæt under TeamRobin (A3): serienummer og frekvens er ikke relevant.
   const itemTypeName = (item.geartype?.name || "").toLowerCase();
   const isRobinBueset =
     item.activity_slug === "A3" && (itemTypeName === "sæt" || itemTypeName === "saet");
+  // Geværer pr. anlæg giver kun mening på TeamLazer-anlæg (type «TeamLazer»).
+  const isLazerAnlaeg = itemTypeName === "teamlazer";
 
   useEffect(() => {
     getGeartypes().then(setGeartypes);
@@ -77,6 +81,8 @@ export default function GearEditForm({
         frequency: frequency || null,
         battery_change_date: batteryChangeDate || null,
         emei_number: emeiNumber || null,
+        crew_note: crewNote.trim() || null,
+        ...(isLazerAnlaeg ? { working_guns: workingGuns } : {}),
       };
       if (imageFile) {
         updates.image_url = await uploadGearImage(imageFile, item.activity_slug);
@@ -237,6 +243,35 @@ export default function GearEditForm({
           />
         </div>
       )}
+
+      {isLazerAnlaeg && (
+        <div>
+          <label className="input-label">Virkende geværer</label>
+          <div className="flex gap-2 flex-wrap">
+            {[0, 1, 2, 3, 4, 5].map((n) => (
+              <button
+                key={n}
+                type="button"
+                onClick={() => setWorkingGuns(n)}
+                className={workingGuns === n ? "primary-btn" : "ghost-btn"}
+                title={`${n} af 5 geværer virker`}
+              >
+                {n}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div>
+        <label className="input-label">Note til instruktøren (vises i MY)</label>
+        <textarea
+          value={crewNote}
+          onChange={(e) => setCrewNote(e.target.value)}
+          rows={2}
+          className="input"
+        />
+      </div>
 
       <div className="flex gap-2">
         <button type="submit" disabled={saving} className="primary-btn">
