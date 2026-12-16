@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams, useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { ArrowLeft, Plus, ChevronDown, ChevronRight, FolderPlus, Tag } from "lucide-react";
 import {
@@ -59,6 +59,10 @@ function colorRank(item: Gear): number {
 export default function ActivityGear() {
   const { slug = "" } = useParams();
   const nav = useNavigate();
+  // Deep-links fra EventDay: ?type=<geartype> viser kun den type, ?gear=<id> åbner «Ret».
+  const [params, setParams] = useSearchParams();
+  const typeFilter = (params.get("type") || "").trim();
+  const focusGearId = params.get("gear");
   const [items, setItems] = useState<Gear[]>([]);
   const [categories, setCategories] = useState<GearCategory[]>([]);
   const [activities, setActivities] = useState<Activity[]>([]);
@@ -152,6 +156,21 @@ export default function ActivityGear() {
     [sortedItems, showSets, activityId],
   );
 
+  // Med ?type= vises kun den type — også sæt (fx TeamLazer-anlæg), så de kan rettes her.
+  const typeKey = typeFilter.toLowerCase();
+  const shownItems = useMemo(() => {
+    if (!typeKey) return listItems;
+    return sortedItems.filter(
+      (g) => (g.geartype?.name || "").toLowerCase() === typeKey || g.id === focusGearId,
+    );
+  }, [typeKey, listItems, sortedItems, focusGearId]);
+  const clearFocus = () => {
+    const next = new URLSearchParams(params);
+    next.delete("type");
+    next.delete("gear");
+    setParams(next, { replace: true });
+  };
+
   return (
     <div className="min-h-screen px-4 md:px-8 py-6">
       <div className="max-w-6xl mx-auto space-y-6">
@@ -204,7 +223,7 @@ export default function ActivityGear() {
               className="flex-1 min-w-[160px] flex items-center justify-between p-2 rounded-lg hover:bg-white/5"
             >
               <span className="tile-label text-white">
-                Liste over gear ({listItems.length})
+                {typeFilter ? `${typeFilter} (${shownItems.length})` : `Liste over gear (${listItems.length})`}
               </span>
               {listCollapsed ? (
                 <ChevronRight className="w-5 h-5 text-white/50" />
@@ -235,8 +254,27 @@ export default function ActivityGear() {
               </select>
             </div>
           </div>
+          {typeFilter && (
+            <div className="flex items-center gap-2 mb-3 text-sm text-white/70">
+              <span className="chip">Viser kun {typeFilter}</span>
+              <button onClick={clearFocus} className="ghost-btn">
+                Vis alt gear
+              </button>
+            </div>
+          )}
           {!listCollapsed && (
-            <GearList items={listItems} onUpdated={load} categories={categories} />
+            <GearList
+              items={shownItems}
+              onUpdated={load}
+              categories={typeFilter ? [] : categories}
+              openEditId={focusGearId}
+              onEditClosed={() => {
+                if (!focusGearId) return;
+                const next = new URLSearchParams(params);
+                next.delete("gear");
+                setParams(next, { replace: true });
+              }}
+            />
           )}
         </div>
       </div>
