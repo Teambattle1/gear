@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { X, Pencil, Power, Trash2 } from "lucide-react";
 import {
@@ -35,10 +35,15 @@ export default function GearList({
   items,
   onUpdated,
   categories,
+  openEditId,
+  onEditClosed,
 }: {
   items: Gear[];
   onUpdated?: () => void;
   categories?: GearCategory[];
+  /** Åbn «Ret» for dette gear straks (deep-link ?gear=<id>). */
+  openEditId?: string | null;
+  onEditClosed?: () => void;
 }) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
@@ -48,6 +53,20 @@ export default function GearList({
   const [activeId, setActiveId] = useState<string | null>(null);
 
   useEffect(() => setLocalItems(items), [items]);
+
+  // Deep-link: åbn ret-formularen, når gearet er indlæst.
+  useEffect(() => {
+    if (openEditId && items.some((x) => x.id === openEditId)) setEditingId(openEditId);
+  }, [openEditId, items]);
+  const wasEditing = useRef(false);
+  useEffect(() => {
+    if (editingId) wasEditing.current = true;
+    else if (wasEditing.current) {
+      wasEditing.current = false;
+      onEditClosed?.();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editingId]);
 
   const sensors = useSensors(
     // Mus: drag starter først efter 8px, så et klik stadig åbner detaljen
