@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { resolveColorCode } from "@/lib/activityIcons";
 import type { Gear } from "@/lib/gearApi";
+import { escapeHtml } from "@/lib/escapeHtml";
 
 // Faithful, skrivebeskyttet kopi af CREW's TeamLazer frekvens-oversigt
 // (crew.eventday.dk → TeamLazerGearList). Læser samme delte `gear`-tabel,
@@ -145,28 +146,28 @@ export default function TeamLazerFrequencyOverview({ items }: { items: Gear[] })
     const colorDotHtml = (c: string | null) => {
       if (!c) return "";
       const hex = resolveColorCode(c) || COLOR_DOT_FALLBACK;
-      return `<span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${hex};margin-right:5px;vertical-align:middle"></span>`;
+      return `<span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${escapeHtml(hex)};margin-right:5px;vertical-align:middle"></span>`;
     };
     const rows = sorted
       .map(
         (item) => `<tr>
-        <td>${item.name}</td>
-        <td>${item.geartype?.name || "–"}</td>
+        <td>${escapeHtml(item.name)}</td>
+        <td>${escapeHtml(item.geartype?.name || "–")}</td>
         <td style="color:${item.out_of_service ? "#ef4444" : "#22c55e"}">${
           item.out_of_service ? "Ude af drift" : "I drift"
         }</td>
-        <td>${item.location || "–"}</td>
-        <td>${colorDotHtml(item.color_code)}${item.color_code || "–"}</td>
-        <td>${item.frequency || "–"}</td>
-        <td>${item.serial_numbers || "–"}</td>
-        <td>${item.emei_number || "–"}</td>
+        <td>${escapeHtml(item.location || "–")}</td>
+        <td>${colorDotHtml(item.color_code)}${escapeHtml(item.color_code || "–")}</td>
+        <td>${escapeHtml(item.frequency || "–")}</td>
+        <td>${escapeHtml(item.serial_numbers || "–")}</td>
+        <td>${escapeHtml(item.emei_number || "–")}</td>
         <td>${formatDate(item.maintenance_date)}${
           item.next_checkup
             ? '<br><small style="color:#3b82f6">Checkup: ' + formatDate(item.next_checkup) + "</small>"
             : ""
         }${
           item.maintenance_note
-            ? '<br><small style="color:#888">' + item.maintenance_note + "</small>"
+            ? '<br><small style="color:#888">' + escapeHtml(item.maintenance_note) + "</small>"
             : ""
         }${
           item.battery_change_date

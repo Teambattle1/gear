@@ -102,6 +102,10 @@ export function saveStaffSession(name: string, token: string): void {
   notifySsoChange()
 }
 
+export function hasStaffSession(): boolean {
+  return isUsableToken(readStoredToken(STAFF_SESSION_KEY))
+}
+
 export function clearStaffSession(): void {
   try { localStorage.removeItem(STAFF_SESSION_KEY) } catch { /* ignore */ }
   notifySsoChange()

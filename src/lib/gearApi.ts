@@ -83,44 +83,32 @@ export type GearIssue = {
   created_at: string;
 };
 
-async function safe<T>(fn: () => Promise<T>, fallback: T, label: string): Promise<T> {
-  try {
-    return await fn();
-  } catch (err) {
-    console.error(`[${label}]`, err);
-    return fallback;
-  }
+export async function listAllGear(): Promise<Gear[]> {
+  const { data, error } = await supabase
+    .from("gear")
+    .select("*, geartype:geartypes(id,name)")
+    .order("name");
+  if (error) throw error;
+  return (data || []) as Gear[];
 }
 
-export async function listAllGear(): Promise<Gear[]> {
-  return safe(
-    async () => {
-      const { data, error } = await supabase
-        .from("gear")
-        .select("*, geartype:geartypes(id,name)")
-        .order("name");
-      if (error) throw error;
-      return (data || []) as Gear[];
-    },
-    [],
-    "listAllGear",
-  );
+// Forsiden skal kun tælle: hent kun de kolonner tællingen bruger.
+export async function listGearSummary(): Promise<Gear[]> {
+  const { data, error } = await supabase
+    .from("gear")
+    .select("id, name, activity_slug, out_of_service, geartype:geartypes(id,name)");
+  if (error) throw error;
+  return (data || []) as unknown as Gear[];
 }
 
 export async function getGearByActivity(activitySlug: string): Promise<Gear[]> {
-  return safe(
-    async () => {
-      const { data, error } = await supabase
-        .from("gear")
-        .select("*, geartype:geartypes(id,name)")
-        .eq("activity_slug", activitySlug)
-        .order("name");
-      if (error) throw error;
-      return (data || []) as Gear[];
-    },
-    [],
-    "getGearByActivity",
-  );
+  const { data, error } = await supabase
+    .from("gear")
+    .select("*, geartype:geartypes(id,name)")
+    .eq("activity_slug", activitySlug)
+    .order("name");
+  if (error) throw error;
+  return (data || []) as Gear[];
 }
 
 export async function createGear(payload: Partial<Gear>) {
@@ -147,15 +135,9 @@ export async function deleteGear(id: string) {
 }
 
 export async function getGeartypes(): Promise<Geartype[]> {
-  return safe(
-    async () => {
-      const { data, error } = await supabase.from("geartypes").select("*").order("name");
-      if (error) throw error;
-      return (data || []) as Geartype[];
-    },
-    [],
-    "getGeartypes",
-  );
+  const { data, error } = await supabase.from("geartypes").select("*").order("name");
+  if (error) throw error;
+  return (data || []) as Geartype[];
 }
 
 export async function createGeartype(payload: { name: string }): Promise<Geartype> {
@@ -166,20 +148,14 @@ export async function createGeartype(payload: { name: string }): Promise<Geartyp
 
 // ---- Gear-kategorier (per-aktivitet sektioner) -----------------------------
 export async function listGearCategories(activitySlug: string): Promise<GearCategory[]> {
-  return safe(
-    async () => {
-      const { data, error } = await supabase
-        .from("gear_categories")
-        .select("*")
-        .eq("activity_slug", activitySlug)
-        .order("sort_order")
-        .order("name");
-      if (error) throw error;
-      return (data || []) as GearCategory[];
-    },
-    [],
-    "listGearCategories",
-  );
+  const { data, error } = await supabase
+    .from("gear_categories")
+    .select("*")
+    .eq("activity_slug", activitySlug)
+    .order("sort_order")
+    .order("name");
+  if (error) throw error;
+  return (data || []) as GearCategory[];
 }
 
 export async function createGearCategory(
@@ -212,19 +188,13 @@ export async function setGearCategory(gearId: string, categoryId: string | null)
 
 // ---- Service-note (per-aktivitet: hvor serviceres gearet) -------------------
 export async function getServiceNote(activitySlug: string): Promise<string> {
-  return safe(
-    async () => {
-      const { data, error } = await supabase
-        .from("gear_service_notes")
-        .select("note")
-        .eq("activity_slug", activitySlug)
-        .maybeSingle();
-      if (error) throw error;
-      return data?.note || "";
-    },
-    "",
-    "getServiceNote",
-  );
+  const { data, error } = await supabase
+    .from("gear_service_notes")
+    .select("note")
+    .eq("activity_slug", activitySlug)
+    .maybeSingle();
+  if (error) throw error;
+  return data?.note || "";
 }
 
 export async function upsertServiceNote(activitySlug: string, note: string) {
@@ -239,19 +209,13 @@ export async function upsertServiceNote(activitySlug: string, note: string) {
 
 // ---- Indkøbsnote (per-aktivitet: hvad skal købes ind / reparatør-info) ------
 export async function getShoppingNote(activitySlug: string): Promise<string> {
-  return safe(
-    async () => {
-      const { data, error } = await supabase
-        .from("gear_shopping_notes")
-        .select("note")
-        .eq("activity_slug", activitySlug)
-        .maybeSingle();
-      if (error) throw error;
-      return data?.note || "";
-    },
-    "",
-    "getShoppingNote",
-  );
+  const { data, error } = await supabase
+    .from("gear_shopping_notes")
+    .select("note")
+    .eq("activity_slug", activitySlug)
+    .maybeSingle();
+  if (error) throw error;
+  return data?.note || "";
 }
 
 export async function upsertShoppingNote(activitySlug: string, note: string) {
@@ -272,17 +236,11 @@ export type GearLink = {
 };
 
 export async function listGearLinks(): Promise<GearLink[]> {
-  return safe(
-    async () => {
-      const { data, error } = await supabase
-        .from("gear_links")
-        .select("id, display_id, kaster_id");
-      if (error) throw error;
-      return (data || []) as GearLink[];
-    },
-    [],
-    "listGearLinks",
-  );
+  const { data, error } = await supabase
+    .from("gear_links")
+    .select("id, display_id, kaster_id");
+  if (error) throw error;
+  return (data || []) as GearLink[];
 }
 
 export async function createGearLink(displayId: string, kasterId: string) {
@@ -300,19 +258,13 @@ export async function deleteGearLink(id: string) {
   if (error) throw error;
 }
 
-export async function listGearSetAssignments(setId: string) {
-  return safe(
-    async () => {
-      const { data, error } = await supabase
-        .from("gear_set_assignments")
-        .select("*")
-        .eq("set_gear_id", setId);
-      if (error) throw error;
-      return data || [];
-    },
-    [],
-    "listGearSetAssignments",
-  );
+export async function listGearSetAssignments(setIds: string[]) {
+  const { data, error } = await supabase
+    .from("gear_set_assignments")
+    .select("*")
+    .in("set_gear_id", setIds);
+  if (error) throw error;
+  return data || [];
 }
 
 export async function upsertGearSetAssignment(assignment: {
@@ -331,22 +283,17 @@ export async function upsertGearSetAssignment(assignment: {
 }
 
 export async function listGearBoxesForGear(gearId: string): Promise<GearBox[]> {
-  return safe(
-    async () => {
-      const { data, error } = await supabase
-        .from("gear_boxes")
-        .select("*")
-        .eq("gear_id", gearId)
-        .order("box_number");
-      if (error) throw error;
-      return (data || []) as GearBox[];
-    },
-    [],
-    "listGearBoxesForGear",
-  );
+  const { data, error } = await supabase
+    .from("gear_boxes")
+    .select("*")
+    .eq("gear_id", gearId)
+    .order("box_number");
+  if (error) throw error;
+  return (data || []) as GearBox[];
 }
 
 export async function ensureGearBoxesForGear(gearId: string): Promise<GearBox[]> {
+  // Kaster ved læsefejl, så vi aldrig opretter 9 nye bokse oven i nogle vi ikke kunne se.
   const existing = await listGearBoxesForGear(gearId);
   if (existing.length > 0) return existing;
   const defaults = Array.from({ length: 9 }, (_, i) => ({
@@ -356,10 +303,7 @@ export async function ensureGearBoxesForGear(gearId: string): Promise<GearBox[]>
     out_of_service: false,
   }));
   const { data, error } = await supabase.from("gear_boxes").insert(defaults).select();
-  if (error) {
-    console.error("[ensureGearBoxesForGear]", error);
-    return [];
-  }
+  if (error) throw error;
   return (data || []) as GearBox[];
 }
 
@@ -379,40 +323,32 @@ export async function uploadGearImage(file: File, activitySlug: string): Promise
   const buckets = ["assets", "images", "public", "media", "vehicle-docs", "course-assets"];
   let lastErr: unknown = null;
   for (const bucket of buckets) {
-    try {
-      const { data, error } = await supabase.storage
-        .from(bucket)
-        .upload(`gear/${activitySlug}/${safeName}`, file, {
-          upsert: false,
-          contentType: file.type || "image/jpeg",
-        });
-      if (error) {
+    const { data, error } = await supabase.storage
+      .from(bucket)
+      .upload(`gear/${activitySlug}/${safeName}`, file, {
+        upsert: false,
+        contentType: file.type || "image/jpeg",
+      });
+    if (error) {
+      // Kun en manglende mappe må sende os videre til næste; alt andet er en rigtig fejl.
+      const msg = String(error.message || "").toLowerCase();
+      if (msg.includes("bucket") && msg.includes("not found")) {
         lastErr = error;
-        const msg = String(error.message || "").toLowerCase();
-        if (msg.includes("bucket") && msg.includes("not found")) continue;
-        throw error;
+        continue;
       }
-      const { data: urlData } = supabase.storage.from(bucket).getPublicUrl(data.path);
-      if (urlData?.publicUrl) return urlData.publicUrl;
-    } catch (err) {
-      lastErr = err;
+      throw new Error(`Kunne ikke uploade billede: ${error.message}`);
     }
+    return supabase.storage.from(bucket).getPublicUrl(data.path).data.publicUrl;
   }
   throw new Error(`Kunne ikke uploade billede: ${String(lastErr)}`);
 }
 
-export async function listGearIssues(gearId?: string): Promise<GearIssue[]> {
-  return safe(
-    async () => {
-      let query = supabase.from("gear_issues").select("*");
-      if (gearId) query = query.eq("gear_id", gearId);
-      const { data, error } = await query.order("created_at", { ascending: false });
-      if (error) throw error;
-      return (data || []) as GearIssue[];
-    },
-    [],
-    "listGearIssues",
-  );
+export async function listGearIssues(gearIds?: string[]): Promise<GearIssue[]> {
+  let query = supabase.from("gear_issues").select("*");
+  if (gearIds) query = query.in("gear_id", gearIds);
+  const { data, error } = await query.order("created_at", { ascending: false });
+  if (error) throw error;
+  return (data || []) as GearIssue[];
 }
 
 export async function createGearIssue(payload: Partial<GearIssue>) {
@@ -444,28 +380,17 @@ export type Activity = {
 };
 
 export async function listActivities(): Promise<Activity[]> {
-  return safe(
-    async () => {
-      const { data, error } = await supabase
-        .from("activities")
-        .select("id,name,color")
-        .order("created_at");
-      if (error) throw error;
-      return (data || []).map((a: { id: string; name: string; color: string | null }) => ({
-        id: a.id,
-        slug: slugify(a.id, a.name),
-        name: a.name,
-        color: a.color || "#ff6600",
-      }));
-    },
-    [],
-    "listActivities",
-  );
-}
-
-export async function upsertActivity(a: { id: string; name: string; color: string }) {
-  const { error } = await supabase.from("activities").upsert(a, { onConflict: "id" });
+  const { data, error } = await supabase
+    .from("activities")
+    .select("id,name,color")
+    .order("created_at");
   if (error) throw error;
+  return (data || []).map((a: { id: string; name: string; color: string | null }) => ({
+    id: a.id,
+    slug: slugify(a.id, a.name),
+    name: a.name,
+    color: a.color || "#ff6600",
+  }));
 }
 
 function slugify(id: string, name: string): string {
@@ -480,16 +405,10 @@ function slugify(id: string, name: string): string {
 }
 
 export async function listEmployees(): Promise<Array<{ id: string; navn: string }>> {
-  return safe(
-    async () => {
-      const { data, error } = await supabase
-        .from("employees")
-        .select("id,navn")
-        .order("navn");
-      if (error) throw error;
-      return data || [];
-    },
-    [],
-    "listEmployees",
-  );
+  const { data, error } = await supabase
+    .from("employees")
+    .select("id,navn")
+    .order("navn");
+  if (error) throw error;
+  return data || [];
 }

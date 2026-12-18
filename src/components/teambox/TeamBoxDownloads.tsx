@@ -12,6 +12,8 @@ import {
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { TEAMBOX_BUCKET as BUCKET_NAME } from "@/lib/teamboxContent";
+import { useSsoToken } from "@/lib/sso";
+import { showLoadError } from "@/lib/loadError";
 
 interface UploadedFile {
   name: string;
@@ -31,6 +33,8 @@ const TeamBoxDownloads: React.FC<TeamBoxDownloadsProps> = ({ onBack }) => {
   const [isUploading, setIsUploading] = useState(false);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  // /teambox er åben uden login: kun medarbejdere ser upload og slet.
+  const canEdit = !!useSsoToken();
 
   useEffect(() => {
     loadFiles();
@@ -43,11 +47,7 @@ const TeamBoxDownloads: React.FC<TeamBoxDownloadsProps> = ({ onBack }) => {
         .from(BUCKET_NAME)
         .list("", { limit: 100, sortBy: { column: "created_at", order: "desc" } });
 
-      if (error) {
-        console.error("Error loading files:", error);
-        setIsLoading(false);
-        return;
-      }
+      if (error) throw error;
 
       const fileList: UploadedFile[] = (data || [])
         .filter((file) => file.name !== ".emptyFolderPlaceholder")
@@ -67,7 +67,7 @@ const TeamBoxDownloads: React.FC<TeamBoxDownloadsProps> = ({ onBack }) => {
         });
       setFiles(fileList);
     } catch (err) {
-      console.error("Error:", err);
+      showLoadError(err);
     } finally {
       setIsLoading(false);
     }
@@ -198,33 +198,35 @@ const TeamBoxDownloads: React.FC<TeamBoxDownloadsProps> = ({ onBack }) => {
           </button>
         </div>
 
-        <div className="mb-6">
-          <input
-            type="file"
-            ref={fileInputRef}
-            className="hidden"
-            accept=".jpg,.jpeg,.png,.gif,.webp,.pdf"
-            multiple
-            onChange={handleUpload}
-          />
-          <button
-            onClick={() => fileInputRef.current?.click()}
-            disabled={isUploading}
-            className="w-full flex items-center justify-center gap-3 p-4 border-2 border-dashed border-purple-500/30 rounded-xl text-purple-400 hover:bg-purple-500/10 hover:border-purple-500/50 transition-colors disabled:opacity-50"
-          >
-            {isUploading ? (
-              <>
-                <div className="w-5 h-5 border-2 border-purple-400/30 border-t-purple-400 rounded-full animate-spin" />
-                <span className="uppercase tracking-wider">Uploader...</span>
-              </>
-            ) : (
-              <>
-                <Upload className="w-5 h-5" />
-                <span className="uppercase tracking-wider">Upload filer (JPEG, PNG, PDF)</span>
-              </>
-            )}
-          </button>
-        </div>
+        {canEdit && (
+          <div className="mb-6">
+            <input
+              type="file"
+              ref={fileInputRef}
+              className="hidden"
+              accept=".jpg,.jpeg,.png,.gif,.webp,.pdf"
+              multiple
+              onChange={handleUpload}
+            />
+            <button
+              onClick={() => fileInputRef.current?.click()}
+              disabled={isUploading}
+              className="w-full flex items-center justify-center gap-3 p-4 border-2 border-dashed border-purple-500/30 rounded-xl text-purple-400 hover:bg-purple-500/10 hover:border-purple-500/50 transition-colors disabled:opacity-50"
+            >
+              {isUploading ? (
+                <>
+                  <div className="w-5 h-5 border-2 border-purple-400/30 border-t-purple-400 rounded-full animate-spin" />
+                  <span className="uppercase tracking-wider">Uploader...</span>
+                </>
+              ) : (
+                <>
+                  <Upload className="w-5 h-5" />
+                  <span className="uppercase tracking-wider">Upload filer (JPEG, PNG, PDF)</span>
+                </>
+              )}
+            </button>
+          </div>
+        )}
 
         {isLoading ? (
           <div className="text-center py-12">
@@ -249,7 +251,12 @@ const TeamBoxDownloads: React.FC<TeamBoxDownloadsProps> = ({ onBack }) => {
                     className="flex-shrink-0 w-16 h-16 rounded-lg overflow-hidden bg-battle-black/50 border border-white/10 flex items-center justify-center hover:border-purple-500/50 transition-colors"
                   >
                     {file.type === "image" ? (
-                      <img src={file.url} alt={file.name} loading="lazy" className="w-full h-full object-cover" />
+                      <img
+                        src={file.url}
+                        alt={file.name}
+                        loading="lazy"
+                        className="w-full h-full object-cover"
+                      />
                     ) : (
                       <FileText className="w-8 h-8 text-red-400" />
                     )}
@@ -272,7 +279,11 @@ const TeamBoxDownloads: React.FC<TeamBoxDownloadsProps> = ({ onBack }) => {
                       className="p-2 bg-white/10 rounded-lg text-gray-400 hover:text-white hover:bg-white/20 transition-colors"
                       title={file.type === "image" ? "Vis billede" : "Åbn PDF"}
                     >
-                      {file.type === "image" ? <Eye className="w-4 h-4" /> : <ExternalLink className="w-4 h-4" />}
+                      {file.type === "image" ? (
+                        <Eye className="w-4 h-4" />
+                      ) : (
+                        <ExternalLink className="w-4 h-4" />
+                      )}
                     </button>
                     <a
                       href={file.url}
@@ -283,13 +294,15 @@ const TeamBoxDownloads: React.FC<TeamBoxDownloadsProps> = ({ onBack }) => {
                     >
                       <Download className="w-4 h-4" />
                     </a>
-                    <button
-                      onClick={() => handleDelete(file.name)}
-                      className="p-2 bg-white/10 rounded-lg text-gray-400 hover:text-red-400 hover:bg-red-500/20 transition-colors opacity-0 group-hover:opacity-100"
-                      title="Slet"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+                    {canEdit && (
+                      <button
+                        onClick={() => handleDelete(file.name)}
+                        className="p-2 bg-white/10 rounded-lg text-gray-400 hover:text-red-400 hover:bg-red-500/20 transition-colors opacity-0 group-hover:opacity-100"
+                        title="Slet"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>

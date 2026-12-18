@@ -11,6 +11,7 @@ import {
   MessageSquare,
   X,
 } from "lucide-react";
+import { toast } from "sonner";
 import { submitTeamboxReport } from "@/lib/teamboxReports";
 import { CHECKLIST_SECTIONS as SECTIONS } from "@/lib/teamboxContent";
 
@@ -154,7 +155,11 @@ const TeamBoxChecklist: React.FC<TeamBoxChecklistProps> = ({ onBack }) => {
         gear: "EscapeBOX",
         description: issuesReport || "Ingen fejl rapporteret - alt OK",
       });
-      if (dbError) console.error("DB Error:", dbError);
+      if (dbError) {
+        // Vis aldrig «Fuldført», hvis rapporten ikke blev gemt.
+        toast.error(`Rapporten blev ikke gemt: ${dbError}. Prøv igen.`);
+        return;
+      }
 
       if (hasAnyIssues) {
         const subject = encodeURIComponent("TeamBox Nulstilling - Fejlrapport");
@@ -167,7 +172,7 @@ const TeamBoxChecklist: React.FC<TeamBoxChecklistProps> = ({ onBack }) => {
       }
       setSent(true);
     } catch (err) {
-      console.error("Error submitting report:", err);
+      toast.error(`Rapporten blev ikke gemt: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
       setIsSending(false);
     }

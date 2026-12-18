@@ -1,4 +1,4 @@
--- GEAR: anonyme RPC'er til RLS-lockdown på MAIN (IKKE anvendt — kør manuelt efter review).
+-- GEAR: anonyme RPC'er til RLS-lockdown på MAIN (anvendt på MAIN).
 --
 -- /teambox (instruktør-hub på TeamBox-tablets) bruges uden login. Hubbens eneste
 -- database-skrivning er fejlrapporter i fejlsogning_reports. Efter lockdown må anon
