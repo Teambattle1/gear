@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useParams, useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
+import { showLoadError } from "@/lib/loadError";
 import { ArrowLeft, Plus, ChevronDown, ChevronRight, FolderPlus, Tag } from "lucide-react";
 import {
   getGearByActivity,
@@ -19,8 +20,7 @@ import TeamLazerSets from "@/components/TeamLazerSets";
 import TeamLazerFrequencyOverview from "@/components/TeamLazerFrequencyOverview";
 import TabletsList from "@/components/TabletsList";
 import PackingLinks from "@/components/PackingLinks";
-import ServiceNote from "@/components/ServiceNote";
-import ShoppingNote from "@/components/ShoppingNote";
+import NoteCard from "@/components/NoteCard";
 
 const COLOR_ORDER = ["blå", "grøn", "lilla", "orange", "pink", "rød", "sort"];
 
@@ -71,7 +71,7 @@ export default function ActivityGear() {
   const [sortMode, setSortMode] = useState<"color" | "name" | "location">("color");
 
   useEffect(() => {
-    listActivities().then(setActivities);
+    listActivities().then(setActivities, showLoadError);
   }, []);
 
   const activity = useMemo(
@@ -89,12 +89,16 @@ export default function ActivityGear() {
 
   const load = async () => {
     if (!slug) return;
-    const [gear, cats] = await Promise.all([
-      getGearByActivity(slug),
-      listGearCategories(slug),
-    ]);
-    setItems(gear);
-    setCategories(cats);
+    try {
+      const [gear, cats] = await Promise.all([
+        getGearByActivity(slug),
+        listGearCategories(slug),
+      ]);
+      setItems(gear);
+      setCategories(cats);
+    } catch (err) {
+      showLoadError(err);
+    }
   };
 
   useEffect(() => {
@@ -196,9 +200,9 @@ export default function ActivityGear() {
           </button>
         </header>
 
-        <ServiceNote activitySlug={slug} />
+        <NoteCard kind="service" activitySlug={slug} />
 
-        <ShoppingNote activitySlug={slug} />
+        <NoteCard kind="shopping" activitySlug={slug} />
 
         <PackingLinks activityId={activityId} activityName={activityTitle} />
 

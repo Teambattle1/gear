@@ -79,26 +79,49 @@ export type VerifyResult =
   | { ok: true; name: string; token?: string }
   | { ok: false; reason: "invalid" | "not_admin" | "rate_limited" | "network" };
 
+// Fælles bremse for alle kode-logins i appen: 5 forkerte → 60 sek. pause.
+// Ligger på modul-niveau, så den overlever at en dialog lukkes.
+const MAX_ATTEMPTS = 5;
+export const LOCKOUT_SECONDS = 60;
+let failedAttempts = 0;
+let lockedUntil = 0;
+export const codeLockedUntil = () => lockedUntil;
+
 /**
- * Admin = `type === 'admin'` (master-koden) eller `type === 'user_sites'` med
- * rollen `admin`/`ef_admin` (en admin-medarbejders egen kode). Alt andet afvises.
+ * Tjekker en 4-tegns kode mod `ef-verify-code` (bruges af både admin-login og login-skærmen).
+ * requireAdmin: kun `type === 'admin'` eller `user_sites` med rollen admin/ef_admin.
+ * Ellers: enhver kode, der giver et sessionToken (medarbejder eller admin).
  */
-export async function verifyAdminCode(code: string): Promise<VerifyResult> {
+export async function verifyCode(code: string, requireAdmin: boolean): Promise<VerifyResult> {
+  if (Date.now() < lockedUntil) return { ok: false, reason: "rate_limited" };
+  const res = await callVerify(code, requireAdmin);
+  if (res.ok) {
+    failedAttempts = 0;
+  } else if (res.reason === "rate_limited" || (res.reason !== "network" && ++failedAttempts >= MAX_ATTEMPTS)) {
+    failedAttempts = 0;
+    lockedUntil = Date.now() + LOCKOUT_SECONDS * 1000;
+    return { ok: false, reason: "rate_limited" };
+  }
+  return res;
+}
+
+async function callVerify(code: string, requireAdmin: boolean): Promise<VerifyResult> {
   try {
     const { data, error } = await supabase.functions.invoke("ef-verify-code", { body: { code } });
     if (error) {
       // FunctionsHttpError bærer svaret i `context` — 429 = serverens egen bremse.
       const status = (error as { context?: { status?: number } }).context?.status;
-      return { ok: false, reason: status === 429 ? "rate_limited" : status === 400 ? "invalid" : "network" };
+      if (status === 429) return { ok: false, reason: "rate_limited" };
+      return { ok: false, reason: status && status < 500 ? "invalid" : "network" };
     }
-    const token = typeof data?.sessionToken === "string" ? data.sessionToken : undefined;
-    if (data?.type === "admin") return { ok: true, name: data.adminName || "Admin", token };
-    if (data?.type === "user_sites") {
-      if (data.role === "admin" || data.role === "ef_admin") return { ok: true, name: data.name || "Admin", token };
-      return { ok: false, reason: "not_admin" };
+    const token = typeof data?.sessionToken === "string" && data.sessionToken ? data.sessionToken : undefined;
+    const isAdmin =
+      data?.type === "admin" ||
+      (data?.type === "user_sites" && (data.role === "admin" || data.role === "ef_admin"));
+    if (requireAdmin ? isAdmin : token) {
+      return { ok: true, name: data.adminName || data.name || (isAdmin ? "Admin" : "Medarbejder"), token };
     }
-    if (data?.type) return { ok: false, reason: "not_admin" };
-    return { ok: false, reason: "invalid" };
+    return { ok: false, reason: data?.type ? "not_admin" : "invalid" };
   } catch {
     return { ok: false, reason: "network" };
   }

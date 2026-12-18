@@ -27,6 +27,7 @@ import { resolveColorCode } from "@/lib/activityIcons";
 import GearBoxesGrid from "./GearBoxesGrid";
 import BatteryChangeModal, { type BatteryRow } from "./BatteryChangeModal";
 import GearPairing from "./GearPairing";
+import { showLoadError } from "@/lib/loadError";
 
 type Assignment = {
   id?: string;
@@ -67,7 +68,6 @@ export default function TeamLazerSets({
   const [assignments, setAssignments] = useState<
     Record<string, Record<string, Assignment>>
   >({});
-  const [ensuredInitial, setEnsuredInitial] = useState(false);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [collapseInitialized, setCollapseInitialized] = useState(false);
   const [syncing, setSyncing] = useState(false);
@@ -86,6 +86,8 @@ export default function TeamLazerSets({
       ]);
       setGear(g);
       setLinks(lk);
+    } catch (err) {
+      showLoadError(err);
     } finally {
       setLoading(false);
     }
@@ -97,7 +99,12 @@ export default function TeamLazerSets({
 
   useEffect(() => {
     (async () => {
-      const types = await getGeartypes();
+      let types: Awaited<ReturnType<typeof getGeartypes>>;
+      try {
+        types = await getGeartypes();
+      } catch (err) {
+        return showLoadError(err);
+      }
       let found = types.find((t) => t.name.toLowerCase() === "teamlazer");
       if (!found) {
         try {
@@ -136,42 +143,18 @@ export default function TeamLazerSets({
     });
   }, [gear]);
 
+  // Sæt oprettes kun med «Opret sæt»-knappen: automatisk oprettelse gav dubletter.
   useEffect(() => {
-    if (!teamLazerTypeId || ensuredInitial) return;
-    if (activityId === "A2" || isRobin) {
-      setEnsuredInitial(true);
-      return;
-    }
-    if (sets.length > 0) {
-      setEnsuredInitial(true);
-      return;
-    }
-    (async () => {
-      for (let i = 1; i <= 6; i++) {
-        await createGear({
-          name: `SÆT ${i}`,
-          activity_slug: activitySlug,
-          geartype_id: teamLazerTypeId,
-          color_code: null,
-        });
-      }
-      await load();
-      onChanged?.();
-      setEnsuredInitial(true);
-    })();
-  }, [teamLazerTypeId, sets.length, ensuredInitial, activityId, activitySlug]);
-
-  useEffect(() => {
+    if (sets.length === 0) return;
     (async () => {
       const acc: Record<string, Record<string, Assignment>> = {};
-      for (const s of sets) {
-        try {
-          const rows = (await listGearSetAssignments(s.id)) as Assignment[];
-          acc[s.id] = {};
-          for (const r of rows) acc[s.id][r.role] = r;
-        } catch {
-          acc[s.id] = {};
-        }
+      for (const s of sets) acc[s.id] = {};
+      try {
+        // Ét kald for alle sæt i stedet for ét pr. sæt.
+        const rows = (await listGearSetAssignments(sets.map((s) => s.id))) as Assignment[];
+        for (const r of rows) acc[r.set_gear_id][r.role] = r;
+      } catch (err) {
+        showLoadError(err);
       }
       setAssignments(acc);
     })();

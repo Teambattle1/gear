@@ -14,6 +14,8 @@ import {
   type Gear,
   type GearIssue,
 } from "@/lib/gearApi";
+import { escapeHtml } from "@/lib/escapeHtml";
+import { showLoadError } from "@/lib/loadError";
 
 type Employee = { id: string; navn: string };
 
@@ -25,9 +27,11 @@ export default function Maintenance() {
   const [issuesByGear, setIssuesByGear] = useState<Record<string, GearIssue[]>>({});
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
 
   const load = async () => {
     setLoading(true);
+    setLoadFailed(false);
     try {
       const [g, a, e] = await Promise.all([
         listAllGear(),
@@ -39,16 +43,20 @@ export default function Maintenance() {
       setCrew(e);
 
       const oos = g.filter((x) => x.out_of_service);
+      // Ét kald for alle i stedet for ét pr. gear.
       const issueMap: Record<string, GearIssue[]> = {};
-      for (const og of oos) {
-        const issues = await listGearIssues(og.id);
-        issueMap[og.id] = issues.filter((i) => i.status !== "resolved");
+      const issues = oos.length ? await listGearIssues(oos.map((og) => og.id)) : [];
+      for (const i of issues) {
+        if (i.status !== "resolved") (issueMap[i.gear_id] ||= []).push(i);
       }
       setIssuesByGear(issueMap);
 
       const coll: Record<string, boolean> = {};
       for (const og of oos) coll[og.activity_slug || "ukendt"] = true;
       setCollapsed(coll);
+    } catch (err) {
+      setLoadFailed(true);
+      showLoadError(err);
     } finally {
       setLoading(false);
     }
@@ -129,15 +137,15 @@ export default function Maintenance() {
             const assignedName =
               crew.find((c) => c.id === issue?.assigned_to)?.navn || "-";
             return `<tr>
-              <td>${g.name}</td>
-              <td>${g.geartype?.name || "-"}</td>
-              <td>${g.out_of_service_reason || "-"}</td>
-              <td>${assignedName}</td>
+              <td>${escapeHtml(g.name)}</td>
+              <td>${escapeHtml(g.geartype?.name || "-")}</td>
+              <td>${escapeHtml(g.out_of_service_reason || "-")}</td>
+              <td>${escapeHtml(assignedName)}</td>
             </tr>`;
           })
           .join("");
         return `<section>
-          <h2>${title}</h2>
+          <h2>${escapeHtml(title)}</h2>
           <table>
             <thead><tr><th>Enhed</th><th>Type</th><th>Forklaring</th><th>Tildelt</th></tr></thead>
             <tbody>${rows}</tbody>
@@ -210,6 +218,14 @@ export default function Maintenance() {
 
           {loading ? (
             <div className="p-8 text-center text-white/50 text-sm">Henter…</div>
+          ) : loadFailed ? (
+            <div className="p-10 text-center text-sm text-red-300">
+              <AlertTriangle className="w-10 h-10 mx-auto mb-3" />
+              Kunne ikke hente gear.{" "}
+              <button onClick={load} className="underline">
+                Prøv igen
+              </button>
+            </div>
           ) : oosItems.length === 0 ? (
             <div className="p-10 text-center text-white/50 text-sm">
               <CheckCircle className="w-10 h-10 mx-auto mb-3 text-emerald-400" />

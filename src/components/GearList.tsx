@@ -25,7 +25,7 @@ import {
   type GearCategory,
 } from "@/lib/gearApi";
 import { resolveColorCode } from "@/lib/activityIcons";
-import GearEditForm from "./GearEditForm";
+import GearForm from "./GearForm";
 import GearBoxesGrid from "./GearBoxesGrid";
 
 // Sentinel for gear uden kategori ("Ukategoriseret"-droppable)
@@ -385,7 +385,8 @@ export default function GearList({
                   Luk
                 </button>
               </div>
-              <GearEditForm
+              <GearForm
+                activitySlug={editingItem.activity_slug}
                 item={editingItem}
                 onSaved={() => {
                   setEditingId(null);

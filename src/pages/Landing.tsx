@@ -4,10 +4,11 @@ import { Wrench, Search, Package, Box } from "lucide-react";
 import {
   isSetGear,
   listActivities,
-  listAllGear,
+  listGearSummary,
   type Activity,
   type Gear,
 } from "@/lib/gearApi";
+import { showLoadError } from "@/lib/loadError";
 import AdminLogin from "@/components/AdminLogin";
 import { pickIconForActivity, getActivitySubtitle } from "@/lib/activityIcons";
 
@@ -23,9 +24,13 @@ export default function Landing() {
   useEffect(() => {
     document.title = "GEAR by TEAMBATTLE";
     (async () => {
-      const [a, g] = await Promise.all([listActivities(), listAllGear()]);
-      setActivities(a);
-      setGear(g);
+      try {
+        const [a, g] = await Promise.all([listActivities(), listGearSummary()]);
+        setActivities(a);
+        setGear(g);
+      } catch (err) {
+        showLoadError(err);
+      }
       setLoading(false);
     })();
   }, []);

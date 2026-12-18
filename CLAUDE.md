@@ -58,11 +58,12 @@ svar, og en kort ikke-teknisk opsummering til sidst. Alt andet er støj.
 npm install
 npm run dev         # Vite dev server on http://localhost:5173 (auto-opens browser)
 npm run build       # tsc -b && vite build → /dist
-npm run typecheck   # tsc --noEmit (no separate lint/test setup exists)
+npm run typecheck   # tsc --noEmit
+npm test            # vitest run (src/lib/rules.test.ts: isSetGear + getSsoToken)
 npm run preview     # serve the built /dist locally
 ```
 
-There is no test runner, no ESLint config, and no formatter wired up. `npm run build` is the only thing that enforces TypeScript strictness (via `tsc -b`); use `npm run typecheck` during development.
+Vitest covers the riskiest rules (`src/lib/rules.test.ts`); there is no ESLint config and no formatter wired up. `npm run build` is the only thing that enforces TypeScript strictness (via `tsc -b`); use `npm run typecheck` during development.
 
 Environment: copy `.env.example` to `.env.local` and fill in `VITE_SUPABASE_ANON_KEY`. `src/lib/supabase.ts` ships with hard-coded fallback URL + anon key for the shared MAIN Supabase project (`ilbjytyukicbssqftmma`), so the app boots without a `.env.local`.
 
@@ -72,7 +73,7 @@ Deploy target is Netlify (`netlify.toml`): SPA fallback rewrites all routes to `
 
 This is a standalone React/Vite SPA spun out of FLOW (Taskmaster) so gear administration is decoupled from event management. UI text is Danish.
 
-**Backend.** Single Supabase project shared with sibling apps (FLOW, CHECK, MY). All DB access goes through `src/lib/gearApi.ts` (gear, geartypes, gear_boxes, gear_set_assignments, gear_issues, gear_categories, gear_service_notes, activities, employees) and `src/lib/tabletsApi.ts` (tablets). Most tables predate this repo and live on MAIN; the migration `gear_categories_and_service_notes` (categories + `gear.category_id` + `gear_service_notes`) was applied via Supabase MCP, not as a file here. The `gearApi` helpers wrap most reads in a `safe()` helper that swallows errors and returns a fallback (`[]`) so the UI degrades instead of crashing; writes throw and expect callers to handle errors with `sonner` toasts.
+**Backend.** Single Supabase project shared with sibling apps (FLOW, CHECK, MY). All DB access goes through `src/lib/gearApi.ts` (gear, geartypes, gear_boxes, gear_set_assignments, gear_issues, gear_categories, gear_service_notes, activities, employees) and `src/lib/tabletsApi.ts` (tablets). Most tables predate this repo and live on MAIN; the migration `gear_categories_and_service_notes` (categories + `gear.category_id` + `gear_service_notes`) was applied via Supabase MCP, not as a file here. All `gearApi`/`tabletsApi` helpers throw on error (no more silent `safe()` fallback, so a failed load never looks like an empty list); callers show `showLoadError` (`lib/loadError.ts`) or a `sonner` toast.
 
 **Routing.** `src/App.tsx` defines five routes (plus a `*` fallback to Landing):
 - `/` → `pages/Landing.tsx` (activity grid + entry points)
@@ -90,7 +91,7 @@ The intro animation in `components/Intro.tsx` runs once per session, gated by `s
 
 Activity slug resolution is twofold: `listActivities()` slugifies `activity.id` (or falls back to slugified name), and `ActivityGear` matches the URL `:slug` against either `activity.slug` or `activity.id`. When introducing new activity-specific behaviour, branch on the stable `activityId`, not the slug.
 
-**Gear categories, drag & service notes (`ActivityGear`).** Each activity can have named sections (`gear_categories`, keyed by `activity_slug`); a gear's `category_id` (nullable FK, `on delete set null`) decides its section, and gear with no category falls into an "Ukategoriseret" group. `GearList` renders the sectioned drag UI **only when `categories.length > 0`** — otherwise it falls back to the legacy flat grid, so activities without categories look unchanged. Drag-and-drop uses `@dnd-kit/core` (`PointerSensor` + `TouchSensor` with activation constraints so a tap still opens the detail modal while a drag/long-press moves the card; `collisionDetection={pointerWithin}`); dropping calls `setGearCategory`. Each activity also has one editable service note (`gear_service_notes`, PK `activity_slug`) shown via `ServiceNote.tsx` at the top of the page. Note: these tables key on the **URL slug** passed to the page (e.g. `A8`), which must match the `activity_slug` stored on `gear` for that activity.
+**Gear categories, drag & service notes (`ActivityGear`).** Each activity can have named sections (`gear_categories`, keyed by `activity_slug`); a gear's `category_id` (nullable FK, `on delete set null`) decides its section, and gear with no category falls into an "Ukategoriseret" group. `GearList` renders the sectioned drag UI **only when `categories.length > 0`** — otherwise it falls back to the legacy flat grid, so activities without categories look unchanged. Drag-and-drop uses `@dnd-kit/core` (`PointerSensor` + `TouchSensor` with activation constraints so a tap still opens the detail modal while a drag/long-press moves the card; `collisionDetection={pointerWithin}`); dropping calls `setGearCategory`. Each activity also has one editable service note (`gear_service_notes`, PK `activity_slug`) shown via `NoteCard.tsx` (`kind="service"`; the shopping note uses `kind="shopping"`) at the top of the page. Note: these tables key on the **URL slug** passed to the page (e.g. `A8`), which must match the `activity_slug` stored on `gear` for that activity.
 
 **Cross-app integrations.**
 - CHECK pakkelister: `buildPackingLinks()` in `lib/packingLinks.ts` constructs `https://check.eventday.dk/pakkeliste/{activityName-lower}/{type}` URLs. The slug used here is the lower-cased activity *name*, not the URL slug.
@@ -112,14 +113,15 @@ Activity slug resolution is twofold: `listActivities()` slugifies `activity.id` 
 
 - Alle REST-kald fra `src/lib/supabase.ts` bærer `x-eventday-sso` (fetch-wrapper i `src/lib/sso.ts`). Token: admin-sessionens `token` (sessionToken fra `ef-verify-code`) → eget staff-login `gear_sso_session` → cookien `eventday_sso`.
 - Alle ruter undtagen `/teambox` ligger bag `RequireSso` (`src/components/RequireSso.tsx`): uden token vises «Log ind på app.eventday.dk» + kode-login. Det erstatter «GEAR er ellers åben uden login».
-- `/teambox` er stadig åben; fejlrapporter går via `lib/teamboxReports.ts` → RPC `gear_submit_teambox_report` (`supabase/migrations/20261117130000_gear_rpcs.sql`, ikke anvendt endnu; falder tilbage til direkte insert).
+- `/teambox` er stadig åben; fejlrapporter går via `lib/teamboxReports.ts` → RPC `gear_submit_teambox_report` (`supabase/migrations/20261117130000_gear_rpcs.sql`, kører på MAIN; ingen reserveløsning). Bremsen (20/min) ligger i `20261218120000_gear_teambox_report_rate_limit.sql`.
 
 ## Admin-login (kode, tjekket på serveren)
 
 GEAR er ellers åben uden login. Admin-loginet gater KUN Checklist mode.
 - Knappen «Admin» (lås) sidder nederst på forsiden (`components/AdminLogin.tsx`) → dialog med ét 4-tegns felt (`inputmode="numeric"`, sender automatisk ved 4 tegn).
-- Koden tjekkes server-side af den fælles edge function `ef-verify-code` på MAIN (`supabase.functions.invoke`, `lib/adminSession.ts` → `verifyAdminCode`). **Skriv aldrig koden i klienten.** Admin = `type === 'admin'` eller `type === 'user_sites'` med `role` `admin`/`ef_admin`; alt andet afvises.
-- Bremse: 5 forkerte → 60 sek. pause (modul-niveau, overlever at dialogen lukkes); serverens egen 429 giver også pausen.
+- Koden tjekkes server-side af den fælles edge function `ef-verify-code` på MAIN (`supabase.functions.invoke`, `lib/adminSession.ts` → `verifyCode(code, true)`; login-skærmen bruger samme funktion med `false`). **Skriv aldrig koden i klienten.** Admin = `type === 'admin'` eller `type === 'user_sites'` med `role` `admin`/`ef_admin`; alt andet afvises.
+- Bremse: 5 forkerte → 60 sek. pause, fælles for admin-login og login-skærmen (modul-niveau i `adminSession.ts`); serverens egen 429 giver også pausen.
+- «Log ud» ved siden af «Admin» på forsiden afslutter medarbejder-loginet fra login-skærmen (`clearStaffSession`).
 - Session i `localStorage["gear_admin_session"]` = `{ name, expiresAt }`, 12 timer. `useAdminSession()` lytter på ændringer/`storage` og tjekker udløb hvert minut, så laget slukker selv. «Admin · Log ud» rydder den.
 
 ## Checklist mode

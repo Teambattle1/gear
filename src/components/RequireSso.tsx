@@ -1,6 +1,6 @@
 import { useState, type CSSProperties, type ReactNode } from 'react'
 import { ExternalLink, Lock, RotateCw } from 'lucide-react'
-import { supabase } from '../lib/supabase'
+import { verifyCode } from '../lib/adminSession'
 import { LOGIN_URL, saveStaffSession, notifySsoChange, useSsoToken } from '../lib/sso'
 
 /**
@@ -26,21 +26,19 @@ function LoginRequired({ appName }: { appName: string }) {
     if (value.length !== CODE_LENGTH || busy) return
     setBusy(true)
     setError('')
-    try {
-      const { data, error: fnError } = await supabase.functions.invoke('ef-verify-code', { body: { code: value } })
-      if (fnError) {
-        const status = (fnError as { context?: { status?: number } }).context?.status
-        setError(status === 429 ? 'For mange forsøg — vent lidt og prøv igen' : status && status < 500 ? 'Forkert kode' : 'Kunne ikke tjekke koden — prøv igen')
-      } else if (typeof data?.sessionToken === 'string' && data.sessionToken) {
-        // Kun medarbejder-/admin-koder får et sessionToken fra ef-verify-code
-        saveStaffSession(data.adminName || data.name || 'Medarbejder', data.sessionToken)
-        return
-      } else {
-        setError(data?.type ? 'Koden giver ikke adgang her' : 'Forkert kode')
-      }
-    } catch {
-      setError('Kunne ikke tjekke koden — prøv igen')
+    // Samme kode-tjek og samme bremse (5 forkerte → 60 sek.) som admin-loginet.
+    const res = await verifyCode(value, false)
+    if (res.ok && res.token) {
+      saveStaffSession(res.name, res.token)
+      return
     }
+    setError(
+      res.ok ? 'Koden giver ikke adgang her'
+        : res.reason === 'rate_limited' ? 'For mange forsøg — vent et minut og prøv igen'
+        : res.reason === 'network' ? 'Kunne ikke tjekke koden — prøv igen'
+        : res.reason === 'not_admin' ? 'Koden giver ikke adgang her'
+        : 'Forkert kode',
+    )
     setCode('')
     setBusy(false)
   }

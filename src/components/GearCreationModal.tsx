@@ -26,7 +26,7 @@ export default function GearCreationModal({
         </div>
         <GearForm
           activitySlug={activitySlug}
-          onCreated={() => {
+          onSaved={() => {
             onCreated?.();
             onClose();
           }}

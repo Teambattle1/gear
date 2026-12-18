@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ArrowLeft, Wrench, ExternalLink, Search } from "lucide-react";
 import { listAllGear, type Gear } from "@/lib/gearApi";
+import { showLoadError } from "@/lib/loadError";
 
 export default function FindEquipment() {
   const nav = useNavigate();
@@ -11,7 +12,7 @@ export default function FindEquipment() {
 
   useEffect(() => {
     document.title = "GEAR · Find udstyr";
-    listAllGear().then(setGear);
+    listAllGear().then(setGear, showLoadError);
   }, []);
 
   const openByImei = async (row: Gear | null, manual?: string) => {

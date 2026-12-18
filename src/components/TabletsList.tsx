@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { toast } from "sonner";
 import {
   ArrowDown,
   ArrowUp,
@@ -168,10 +169,8 @@ export default function TabletsList() {
   const [pdfFilterColor, setPdfFilterColor] = useState<string | null>(null);
   const [pdfFilterPlacering, setPdfFilterPlacering] = useState<string | null>(null);
 
-  const colorLabel = (key: string | null) =>
-    TABLET_COLORS.find((c) => c.key === key)?.label || "";
-  const colorHex = (key: string | null) =>
-    TABLET_COLORS.find((c) => c.key === key)?.hex || "";
+  const colorLabel = (key: string | null) => TABLET_COLORS.find((c) => c.key === key)?.label || "";
+  const colorHex = (key: string | null) => TABLET_COLORS.find((c) => c.key === key)?.hex || "";
 
   const toggleSort = (key: SortKey) => {
     if (sortKey === key) setSortDir((d) => (d === "asc" ? "desc" : "asc"));
@@ -236,25 +235,34 @@ export default function TabletsList() {
     load();
   }, []);
 
+  const fail = (what: string, err: unknown) =>
+    toast.error(
+      `${what}: ${err instanceof Error ? err.message : String((err as { message?: string })?.message ?? err)}`,
+    );
+
   const load = async () => {
     setLoading(true);
-    setTablets(await listTablets());
+    try {
+      setTablets(await listTablets());
+    } catch (err) {
+      fail("Kunne ikke hente tablets", err);
+    }
     setLoading(false);
   };
 
   const handleCreate = async () => {
     if (!newModel.trim() || newNumber.length !== 2) return;
     setSaving(true);
-    const result = await createTablet({
-      model: newModel.trim(),
-      number: newNumber,
-      box_number: newBoxNumber ? Number(newBoxNumber) : null,
-      color: newColor,
-      placering: newPlacering,
-      mobile_subscription: newSubscription.trim() || null,
-      notes: newNotes.trim() || null,
-    });
-    if (result) {
+    try {
+      await createTablet({
+        model: newModel.trim(),
+        number: newNumber,
+        box_number: newBoxNumber ? Number(newBoxNumber) : null,
+        color: newColor,
+        placering: newPlacering,
+        mobile_subscription: newSubscription.trim() || null,
+        notes: newNotes.trim() || null,
+      });
       setNewModel("");
       setNewNumber("");
       setNewBoxNumber("");
@@ -264,6 +272,8 @@ export default function TabletsList() {
       setNewNotes("");
       setShowCreate(false);
       await load();
+    } catch (err) {
+      fail("Kunne ikke oprette tablet", err);
     }
     setSaving(false);
   };
@@ -283,19 +293,21 @@ export default function TabletsList() {
 
   const handleUpdate = async () => {
     if (!editId || !editModel.trim() || editNumber.length !== 2) return;
-    const result = await updateTablet(editId, {
-      model: editModel.trim(),
-      number: editNumber,
-      box_number: editBoxNumber ? Number(editBoxNumber) : null,
-      color: editColor,
-      placering: editPlacering,
-      mobile_subscription: editSubscription.trim() || null,
-      notes: editNotes.trim() || null,
-      updated_at: new Date().toISOString(),
-    });
-    if (result) {
+    try {
+      await updateTablet(editId, {
+        model: editModel.trim(),
+        number: editNumber,
+        box_number: editBoxNumber ? Number(editBoxNumber) : null,
+        color: editColor,
+        placering: editPlacering,
+        mobile_subscription: editSubscription.trim() || null,
+        notes: editNotes.trim() || null,
+        updated_at: new Date().toISOString(),
+      });
       setEditId(null);
       await load();
+    } catch (err) {
+      fail("Kunne ikke gemme tablet", err);
     }
   };
 
@@ -309,23 +321,31 @@ export default function TabletsList() {
         break;
       }
     }
-    if (!nextNum) return;
-    const result = await createTablet({
-      model: t.model,
-      number: nextNum,
-      box_number: t.box_number,
-      color: t.color,
-      placering: t.placering,
-      mobile_subscription: t.mobile_subscription,
-      notes: t.notes,
-    });
-    if (result) await load();
+    if (!nextNum) return toast.error("Alle numre 01–99 er i brug");
+    try {
+      await createTablet({
+        model: t.model,
+        number: nextNum,
+        box_number: t.box_number,
+        color: t.color,
+        placering: t.placering,
+        mobile_subscription: t.mobile_subscription,
+        notes: t.notes,
+      });
+      await load();
+    } catch (err) {
+      fail("Kunne ikke duplikere tablet", err);
+    }
   };
 
   const handleDelete = async (id: string) => {
     if (!confirm("Er du sikker på du vil slette denne tablet?")) return;
-    await deleteTablet(id);
-    await load();
+    try {
+      await deleteTablet(id);
+      await load();
+    } catch (err) {
+      fail("Kunne ikke slette tablet", err);
+    }
   };
 
   const toggleSelect = (id: string) => {
@@ -368,13 +388,19 @@ export default function TabletsList() {
       return;
     }
 
-    await Promise.all(
+    const results = await Promise.allSettled(
       Array.from(selectedIds).map((id) => updateTablet(id, updates as Partial<Tablet>)),
     );
-    setShowMultiEdit(false);
-    setSelectedIds(new Set());
+    const failed = results.filter((r) => r.status === "rejected").length;
     setMultiSaving(false);
     await load();
+    if (failed > 0) {
+      // Vinduet bliver stående, så man kan prøve igen.
+      toast.error(`${failed} af ${results.length} tablets kunne ikke gemmes`);
+      return;
+    }
+    setShowMultiEdit(false);
+    setSelectedIds(new Set());
   };
 
   const openPdfModal = () => {
@@ -477,7 +503,12 @@ export default function TabletsList() {
       styles: { fontSize: 9 },
       headStyles: { fillColor: [249, 115, 22] },
       columnStyles: { [COLOR_COL]: { cellWidth: 28 } },
-      didDrawCell: (data: { section: string; column: { index: number }; row: { index: number }; cell: { x: number; y: number; height: number } }) => {
+      didDrawCell: (data: {
+        section: string;
+        column: { index: number };
+        row: { index: number };
+        cell: { x: number; y: number; height: number };
+      }) => {
         if (data.section === "body" && data.column.index === COLOR_COL) {
           const info = rowColorMap[data.row.index];
           if (info && info.hex) {
@@ -683,9 +714,7 @@ export default function TabletsList() {
           {loading ? (
             <div className="text-gray-400 text-center py-8">Indlæser...</div>
           ) : tablets.length === 0 ? (
-            <div className="text-gray-500 text-center py-8">
-              Ingen tablets registreret endnu.
-            </div>
+            <div className="text-gray-500 text-center py-8">Ingen tablets registreret endnu.</div>
           ) : (
             <div className="bg-gray-900 border border-gray-700 rounded-lg overflow-hidden overflow-x-auto">
               <table className="w-full">
@@ -695,11 +724,7 @@ export default function TabletsList() {
                       <button
                         onClick={toggleSelectAll}
                         className="text-gray-400 hover:text-white transition"
-                        title={
-                          selectedIds.size === tablets.length
-                            ? "Fravælg alle"
-                            : "Vælg alle"
-                        }
+                        title={selectedIds.size === tablets.length ? "Fravælg alle" : "Vælg alle"}
                       >
                         {selectedIds.size === tablets.length && tablets.length > 0 ? (
                           <CheckSquare className="w-4 h-4" />
@@ -796,9 +821,7 @@ export default function TabletsList() {
                                 <button
                                   key={p}
                                   type="button"
-                                  onClick={() =>
-                                    setEditPlacering(editPlacering === p ? null : p)
-                                  }
+                                  onClick={() => setEditPlacering(editPlacering === p ? null : p)}
                                   className={`px-2 py-1 rounded text-xs font-medium transition ${
                                     editPlacering === p
                                       ? "bg-teamb-orange text-white"
@@ -856,12 +879,8 @@ export default function TabletsList() {
                         </>
                       ) : (
                         <>
-                          <td className="px-4 py-3 text-white font-mono font-bold">
-                            {t.number}
-                          </td>
-                          <td className="px-4 py-3 text-white font-mono">
-                            {t.box_number || "—"}
-                          </td>
+                          <td className="px-4 py-3 text-white font-mono font-bold">{t.number}</td>
+                          <td className="px-4 py-3 text-white font-mono">{t.box_number || "—"}</td>
                           <td className="px-4 py-3">
                             <ColorBadge colorKey={t.color} />
                           </td>
@@ -884,9 +903,7 @@ export default function TabletsList() {
                           <td className="px-4 py-3 text-gray-300">
                             {t.mobile_subscription || "—"}
                           </td>
-                          <td className="px-4 py-3 text-gray-400 text-sm">
-                            {t.notes || "—"}
-                          </td>
+                          <td className="px-4 py-3 text-gray-400 text-sm">{t.notes || "—"}</td>
                           <td className="px-4 py-3 text-right">
                             <div className="flex items-center justify-end gap-2">
                               <button
@@ -930,18 +947,14 @@ export default function TabletsList() {
             <h2 className="text-lg font-semibold text-white mb-1">
               Rediger {selectedIds.size} tablets
             </h2>
-            <p className="text-gray-400 text-sm mb-4">
-              Kun felter du udfylder bliver opdateret.
-            </p>
+            <p className="text-gray-400 text-sm mb-4">Kun felter du udfylder bliver opdateret.</p>
             <div className="mb-4">
               <label className="block text-sm text-gray-400 mb-1">Placering</label>
               <div className="flex gap-2">
                 {PLACERING_OPTIONS.map((p) => (
                   <button
                     key={p}
-                    onClick={() =>
-                      setMultiPlacering(multiPlacering === p ? undefined : p)
-                    }
+                    onClick={() => setMultiPlacering(multiPlacering === p ? undefined : p)}
                     className={`px-4 py-2 rounded text-sm font-medium transition ${
                       multiPlacering === p
                         ? "bg-teamb-orange text-white"
@@ -952,9 +965,7 @@ export default function TabletsList() {
                   </button>
                 ))}
                 <button
-                  onClick={() =>
-                    setMultiPlacering(multiPlacering === null ? undefined : null)
-                  }
+                  onClick={() => setMultiPlacering(multiPlacering === null ? undefined : null)}
                   className={`px-4 py-2 rounded text-sm font-medium transition ${
                     multiPlacering === null
                       ? "bg-teamb-orange text-white"
@@ -1105,9 +1116,7 @@ export default function TabletsList() {
                 {TABLET_COLORS.map((c) => (
                   <button
                     key={c.key}
-                    onClick={() =>
-                      setPdfFilterColor(pdfFilterColor === c.key ? null : c.key)
-                    }
+                    onClick={() => setPdfFilterColor(pdfFilterColor === c.key ? null : c.key)}
                     title={c.label}
                     className={`w-7 h-7 rounded-full transition-all flex-shrink-0 ${
                       pdfFilterColor === c.key
@@ -1135,9 +1144,7 @@ export default function TabletsList() {
                 {PLACERING_OPTIONS.map((p) => (
                   <button
                     key={p}
-                    onClick={() =>
-                      setPdfFilterPlacering(pdfFilterPlacering === p ? null : p)
-                    }
+                    onClick={() => setPdfFilterPlacering(pdfFilterPlacering === p ? null : p)}
                     className={`px-4 py-1.5 rounded text-sm font-medium transition ${
                       pdfFilterPlacering === p
                         ? "bg-teamb-orange text-white"

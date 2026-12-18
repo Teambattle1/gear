@@ -13,53 +13,31 @@ export type Tablet = {
   updated_at: string;
 };
 
+// Alle funktioner kaster ved fejl; kalderen viser en toast.
 export async function listTablets(): Promise<Tablet[]> {
-  const { data, error } = await supabase
-    .from("tablets")
-    .select("*")
-    .order("number");
-  if (error) {
-    console.error("[listTablets]", error);
-    return [];
-  }
+  const { data, error } = await supabase.from("tablets").select("*").order("number");
+  if (error) throw error;
   return (data || []) as Tablet[];
 }
 
-export async function createTablet(tablet: Partial<Tablet>): Promise<Tablet | null> {
-  const { data, error } = await supabase
-    .from("tablets")
-    .insert(tablet)
-    .select()
-    .single();
-  if (error) {
-    console.error("[createTablet]", error);
-    return null;
-  }
+export async function createTablet(tablet: Partial<Tablet>): Promise<Tablet> {
+  const { data, error } = await supabase.from("tablets").insert(tablet).select().single();
+  if (error) throw error;
   return data as Tablet;
 }
 
-export async function updateTablet(
-  id: string,
-  updates: Partial<Tablet>,
-): Promise<Tablet | null> {
+export async function updateTablet(id: string, updates: Partial<Tablet>): Promise<Tablet> {
   const { data, error } = await supabase
     .from("tablets")
     .update(updates)
     .eq("id", id)
     .select()
     .single();
-  if (error) {
-    console.error("[updateTablet]", error);
-    return null;
-  }
+  if (error) throw error;
   return data as Tablet;
 }
 
-export async function deleteTablet(id: string): Promise<boolean> {
+export async function deleteTablet(id: string): Promise<void> {
   const { error } = await supabase.from("tablets").delete().eq("id", id);
-  if (error) {
-    console.error("[deleteTablet]", error);
-    return false;
-  }
-  return true;
+  if (error) throw error;
 }
