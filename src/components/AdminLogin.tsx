@@ -11,7 +11,10 @@ import {
 import { clearStaffSession, hasStaffSession, useSsoToken } from "@/lib/sso";
 import { openChecklistPanel } from "@/components/checklist/cmCore";
 
-const CODE_LENGTH = 4;
+const CODE_LENGTH = 6;
+// Medarbejderkoder er 6 cifre; gamle koder og kundekoder er 4 tegn. Rene tal på 4 kan være starten på 6, så de sendes med knappen.
+const AUTO_SEND = /^(\d{6}|(?=.*[A-Z]).{4})$/;
+const CAN_SEND = /^(.{4}|\d{6})$/;
 
 /**
  * Diskret admin-knap (lås) nederst på forsiden. Admin-sessionen gater kun
@@ -38,7 +41,7 @@ export default function AdminLogin() {
         <button
           type="button"
           className="ghost-btn"
-          onClick={() => clearAdminSession()}
+          data-logout-all onClick={() => clearAdminSession()}
           data-testid="admin-logout"
           title={`Logget ind som ${session.name}`}
         >
@@ -56,7 +59,7 @@ export default function AdminLogin() {
           // Medarbejder-login fra login-skærmen: skal kunne afsluttes på delte tablets.
           <button
             type="button"
-            onClick={() => clearStaffSession()}
+            data-logout-all onClick={() => clearStaffSession()}
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-[11px] font-semibold tracking-[2px] uppercase text-white/35 hover:text-white/80 transition"
             data-testid="staff-logout"
           >
@@ -138,7 +141,7 @@ function AdminLoginDialog({ onClose }: { onClose: () => void }) {
     const val = raw.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, CODE_LENGTH);
     setCode(val);
     if (error && !locked) setError("");
-    if (val.length === CODE_LENGTH) void submit(val);
+    if (AUTO_SEND.test(val)) void submit(val);
   };
 
   return (
@@ -171,7 +174,7 @@ function AdminLoginDialog({ onClose }: { onClose: () => void }) {
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            if (code.length === CODE_LENGTH) void submit(code);
+            if (CAN_SEND.test(code)) void submit(code);
           }}
         >
           <label className="input-label" htmlFor="admin-code">
@@ -187,7 +190,7 @@ function AdminLoginDialog({ onClose }: { onClose: () => void }) {
             value={code}
             onChange={(e) => onChange(e.target.value)}
             disabled={loading || locked}
-            placeholder="····"
+            placeholder="······"
             data-testid="admin-code"
           />
           <div className="min-h-[20px] mt-2 text-xs text-center" aria-live="polite">
@@ -205,6 +208,10 @@ function AdminLoginDialog({ onClose }: { onClose: () => void }) {
               <span className="text-white/50">Giver adgang til Checklist mode.</span>
             )}
           </div>
+          <button type="submit" disabled={loading || locked || !CAN_SEND.test(code)} className="mt-2 min-h-11 w-full rounded-lg font-bold text-white disabled:opacity-50" style={{ background: '#ff6600' }}>
+            Log ind
+          </button>
+          <button type="button" data-new-code className="mt-3 min-h-11 w-full text-sm text-white underline">Glemt eller skift kode?</button>
         </form>
       </div>
     </div>

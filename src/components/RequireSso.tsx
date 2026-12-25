@@ -14,7 +14,10 @@ export default function RequireSso({ appName, children }: { appName: string; chi
   return <LoginRequired appName={appName} />
 }
 
-const CODE_LENGTH = 4
+const CODE_LENGTH = 6
+// Medarbejderkoder er 6 cifre; gamle koder og kundekoder er 4 tegn. Rene tal på 4 kan være starten på 6, så de sendes med knappen.
+const AUTO_SEND = /^(\d{6}|(?=.*[A-Z]).{4})$/
+const CAN_SEND = /^(.{4}|\d{6})$/
 const ORANGE = '#ff6600'
 
 function LoginRequired({ appName }: { appName: string }) {
@@ -23,7 +26,7 @@ function LoginRequired({ appName }: { appName: string }) {
   const [error, setError] = useState('')
 
   const submit = async (value: string) => {
-    if (value.length !== CODE_LENGTH || busy) return
+    if (!CAN_SEND.test(value) || busy) return
     setBusy(true)
     setError('')
     // Samme kode-tjek og samme bremse (5 forkerte → 60 sek.) som admin-loginet.
@@ -67,7 +70,7 @@ function LoginRequired({ appName }: { appName: string }) {
           <RotateCw size={18} color="white" />
           Jeg er logget ind — prøv igen
         </button>
-        <div style={{ borderTop: '1px solid rgba(255,255,255,0.08)', paddingTop: 16, display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <form onSubmit={e => { e.preventDefault(); void submit(code) }} style={{ borderTop: '1px solid rgba(255,255,255,0.08)', paddingTop: 16, display: 'flex', flexDirection: 'column', gap: 8 }}>
           <label htmlFor="sso-code" style={{ fontSize: 13, color: 'rgba(255,255,255,0.6)' }}>Eller log ind med din kode</label>
           <input
             id="sso-code"
@@ -79,14 +82,16 @@ function LoginRequired({ appName }: { appName: string }) {
             onChange={e => {
               const v = e.target.value.replace(/\s/g, '').toUpperCase().slice(0, CODE_LENGTH)
               setCode(v)
-              if (v.length === CODE_LENGTH) void submit(v)
+              if (AUTO_SEND.test(v)) void submit(v)
             }}
-            placeholder="••••"
+            placeholder="••••••"
             style={{ padding: '12px 14px', borderRadius: 10, border: '1px solid rgba(255,255,255,0.15)', background: '#0b0b0f', color: '#fff', fontSize: 20, letterSpacing: 8, textAlign: 'center' }}
           />
           {busy && <div style={{ fontSize: 13, color: 'rgba(255,255,255,0.6)' }}>Tjekker koden…</div>}
           {error && <div role="alert" style={{ fontSize: 13, color: '#f87171' }}>{error}</div>}
-        </div>
+          <button type="submit" disabled={busy || !CAN_SEND.test(code)} style={{ ...btn, background: ORANGE, opacity: busy || !CAN_SEND.test(code) ? 0.5 : 1 }}>Log ind</button>
+          <button type="button" data-new-code style={{ ...btn, background: 'none', fontWeight: 400, fontSize: 14, textDecoration: 'underline' }}>Glemt eller skift kode?</button>
+        </form>
       </div>
     </div>
   )

@@ -129,7 +129,7 @@ Activity slug resolution is twofold: `listActivities()` slugifies `activity.id` 
 ## Admin-login (kode, tjekket på serveren)
 
 GEAR er ellers åben uden login. Admin-loginet gater KUN Checklist mode.
-- Knappen «Admin» (lås) sidder nederst på forsiden (`components/AdminLogin.tsx`) → dialog med ét 4-tegns felt (`inputmode="numeric"`, sender automatisk ved 4 tegn).
+- Knappen «Admin» (lås) sidder nederst på forsiden (`components/AdminLogin.tsx`) → dialog med ét felt til den personlige kode (sender automatisk ved 6 cifre).
 - Koden tjekkes server-side af den fælles edge function `ef-verify-code` på MAIN (`supabase.functions.invoke`, `lib/adminSession.ts` → `verifyCode(code, true)`; login-skærmen bruger samme funktion med `false`). **Skriv aldrig koden i klienten.** Admin = `type === 'admin'` eller `type === 'user_sites'` med `role` `admin`/`ef_admin`; alt andet afvises.
 - Bremse: 5 forkerte → 60 sek. pause, fælles for admin-login og login-skærmen (modul-niveau i `adminSession.ts`); serverens egen 429 giver også pausen.
 - «Log ud» ved siden af «Admin» på forsiden afslutter medarbejder-loginet fra login-skærmen (`clearStaffSession`).
