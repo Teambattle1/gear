@@ -1,6 +1,18 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { isSetGear, type Gear } from "./gearApi";
 import { getSsoToken } from "./sso";
+import { parseGearQr } from "./gearQr";
+
+describe("parseGearQr", () => {
+  it("læser label-link, MY-link, sti og indtastet kode", () => {
+    for (const t of ["HTTPS://GEAR.EVENTDAY.DK/Q/G7K3PA", "https://my.eventday.dk/?gqr=G7K3PA", "/q/g7k3pa/", " g7k3pa "])
+      expect(parseGearQr(t)).toBe("G7K3PA");
+  });
+  it("afviser alt andet", () => {
+    for (const t of ["", null, "https://teambattle.dk", "X7K3PA", "G7K3P0", "/aktivitet/A2", "/q/G7K3PAA"])
+      expect(parseGearQr(t)).toBeNull();
+  });
+});
 
 const gear = (name: string, type = "") =>
   ({ name, geartype: type ? { id: "t", name: type } : null }) as Gear;

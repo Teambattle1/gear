@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { toast } from "sonner";
-import { X, Pencil, Power, Trash2 } from "lucide-react";
+import { X, Pencil, Power, Trash2, QrCode, AlertTriangle, History } from "lucide-react";
 import {
   DndContext,
   DragOverlay,
@@ -336,6 +337,19 @@ export default function GearList({
                 )}
               </div>
 
+              {detailItem.qr_code && (
+                <div className="flex flex-wrap gap-2 mb-2">
+                  <Link className="ghost-btn flex-1" to={`/q/${detailItem.qr_code}`}>
+                    <AlertTriangle className="w-3.5 h-3.5" /> Meld fejl
+                  </Link>
+                  <Link className="ghost-btn flex-1" to={`/q/${detailItem.qr_code}?vis=log`}>
+                    <History className="w-3.5 h-3.5" /> Fejl og brug
+                  </Link>
+                  <Link className="ghost-btn flex-1" to={`/labels?kode=${detailItem.qr_code}`}>
+                    <QrCode className="w-3.5 h-3.5" /> Print label
+                  </Link>
+                </div>
+              )}
               <div className="flex gap-2">
                 <button
                   className="primary-btn flex-1"

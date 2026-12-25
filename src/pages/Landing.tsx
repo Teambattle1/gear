@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { Wrench, Search, Package, Box } from "lucide-react";
+import { Wrench, Search, Package, Box, QrCode, Printer, Tag } from "lucide-react";
 import {
   isSetGear,
   listActivities,
@@ -129,6 +129,12 @@ export default function Landing() {
               })}
             </div>
           )}
+        </section>
+
+        <section className="grid gap-2 sm:grid-cols-3 max-w-2xl mx-auto mb-6">
+          <Link to="/scan" className="mk-btn is-main"><QrCode className="w-5 h-5" /> Scan gear</Link>
+          <Link to="/maerk" className="mk-btn"><Tag className="w-5 h-5" /> Mærk med QR eller NFC</Link>
+          <Link to="/labels" className="mk-btn"><Printer className="w-5 h-5" /> Print labels</Link>
         </section>
 
         <section className="flex flex-wrap justify-center gap-4">
