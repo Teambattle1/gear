@@ -15,6 +15,7 @@ import {
   type GearIssue,
 } from "@/lib/gearApi";
 import { escapeHtml } from "@/lib/escapeHtml";
+import OpenFaults from "@/components/OpenFaults";
 import { showLoadError } from "@/lib/loadError";
 
 type Employee = { id: string; navn: string };
@@ -209,6 +210,8 @@ export default function Maintenance() {
           <StatCard label="I drift" value={activeCount} tone="ok" />
           <StatCard label="Ude af drift" value={oosItems.length} tone="bad" />
         </div>
+
+        <OpenFaults onFixed={load} />
 
         <div className="panel p-0 overflow-hidden">
           <div className="px-5 py-4 border-b border-white/10 flex items-center gap-2">

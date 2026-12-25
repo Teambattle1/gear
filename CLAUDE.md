@@ -59,7 +59,7 @@ npm install
 npm run dev         # Vite dev server on http://localhost:5173 (auto-opens browser)
 npm run build       # tsc -b && vite build → /dist
 npm run typecheck   # tsc --noEmit
-npm test            # vitest run (src/lib/rules.test.ts: isSetGear + getSsoToken)
+npm test            # vitest run (src/lib/rules.test.ts: isSetGear, getSsoToken, parseGearQr)
 npm run preview     # serve the built /dist locally
 ```
 
@@ -75,11 +75,12 @@ This is a standalone React/Vite SPA spun out of FLOW (Taskmaster) so gear admini
 
 **Backend.** Single Supabase project shared with sibling apps (FLOW, CHECK, MY). All DB access goes through `src/lib/gearApi.ts` (gear, geartypes, gear_boxes, gear_set_assignments, gear_issues, gear_categories, gear_service_notes, activities, employees) and `src/lib/tabletsApi.ts` (tablets). Most tables predate this repo and live on MAIN; the migration `gear_categories_and_service_notes` (categories + `gear.category_id` + `gear_service_notes`) was applied via Supabase MCP, not as a file here. All `gearApi`/`tabletsApi` helpers throw on error (no more silent `safe()` fallback, so a failed load never looks like an empty list); callers show `showLoadError` (`lib/loadError.ts`) or a `sonner` toast.
 
-**Routing.** `src/App.tsx` defines five routes (plus a `*` fallback to Landing):
+**Routing.** `src/App.tsx` defines these routes (plus a `*` fallback to Landing):
 - `/` → `pages/Landing.tsx` (activity grid + entry points)
 - `/aktivitet/:slug` → `pages/ActivityGear.tsx` (gear list + sets + tablets for one activity)
 - `/vedligeholdelse` → `pages/Maintenance.tsx` (out-of-service + repair)
 - `/find` → `pages/FindEquipment.tsx` (GPS lookup via IMEI → LiveGPS)
+- `/scan` + `/q/:code` → `pages/GearScan.tsx`, `/maerk` → `pages/Maerk.tsx`, `/labels` → `pages/QrLabels.tsx` (QR/NFC — see «GEAR-QR og NFC»)
 - `/teambox` → `pages/TeamBox.tsx` (TeamBox instructor hub — see below)
 
 The intro animation in `components/Intro.tsx` runs once per session, gated by `sessionStorage["gear_intro_seen"]`.
@@ -114,6 +115,16 @@ Activity slug resolution is twofold: `listActivities()` slugifies `activity.id` 
 - Alle REST-kald fra `src/lib/supabase.ts` bærer `x-eventday-sso` (fetch-wrapper i `src/lib/sso.ts`). Token: admin-sessionens `token` (sessionToken fra `ef-verify-code`) → eget staff-login `gear_sso_session` → cookien `eventday_sso`.
 - Alle ruter undtagen `/teambox` ligger bag `RequireSso` (`src/components/RequireSso.tsx`): uden token vises «Log ind på app.eventday.dk» + kode-login. Det erstatter «GEAR er ellers åben uden login».
 - `/teambox` er stadig åben; fejlrapporter går via `lib/teamboxReports.ts` → RPC `gear_submit_teambox_report` (`supabase/migrations/20261117130000_gear_rpcs.sql`, kører på MAIN; ingen reserveløsning). Bremsen (20/min) ligger i `20261218120000_gear_teambox_report_rate_limit.sql`.
+
+## GEAR-QR og NFC (25/12-2026)
+
+- **Én fast kode pr. enhed, samme link i QR-label og NFC-tag**: `HTTPS://GEAR.EVENTDAY.DK/Q/<kode>` (VERSALER, så koden kan læses på 12 mm tape). `G` gear, `K` boks i et sæt, `T` tablet, `P` palle/boks på lageret, `E` løs enhed, `R…-række-palle` reolplads, `L` punkt på en pakkeliste (laves af `check_list_tags`, koden hører til teksten). Laves OG låses af databasen (trigger `gear_qr_guard`), så gear fra enhver app får en kode. Ændr ALDRIG adressen eller koderne: de sidder på udstyret.
+- **Migration** `20261225100000_gear_qr.sql` (kørt på MAIN 25/12, 693 enheder): viewet `gear_qr_v` (ét opslag for alle koder), `gear_tags` (hvad er mærket), `job_gear_scans`, `job_flow_done`, `check_item_tags`, RPC'erne `job_flow`, `job_gear_scan/unscan`, `job_packing_mark`, `gear_fault_report`, `gear_log` og `gear_briefing_faults`. **Testen er kun Sjælland**: `gear_scan_regions()` = `{ost}`. Vest med = ret den ene linje til `{ost,vest}`.
+- **Fejl**: `gear_fault_report` lægger fejlen (med video, bucket `fejl-media`) i gearets log (`gear_issues`), sætter det ude af drift, når det er lagt fra, og opretter den også i «Fejl & mangler» og TODO. `gear_fault_sync` lukker alle steder, når den er løst ét sted. Morgenbriefene til Maria og Thomas henter åbne fejl med `gear_briefing_faults()` (link til video + `/q/<kode>?vis=log`).
+- **Sider**: `/scan` (scanner), `/q/:code` (meld fejl, `?vis=log` = fejl og brug), `/maerk` (wizard: sæt QR eller NFC på, én enhed ad gangen; `?liste=<id>` = en pakkeliste fra CHECK), `/labels` (Brother P-touch: PDF i tapens bredde, PNG til Brothers app, CSV til P-touch Editor; tegning ét sted i `src/lib/qrLabels.ts`). `/vedligeholdelse` viser øverst «Meldt fra opgaverne» med video og «Lavet».
+- **Hvor et scan lander** (`src/main.tsx`): er dagens liste i gang på telefonen (cookie `eventday_flow`, sat af MY) → listen i MY. Ikke logget ind i GEAR → `my.eventday.dk/?gqr=<kode>` → MY-login → samme formular, ellers `www.teambattle.dk`. Kun adresser uden `?` tolkes som en scannet label.
+- **NFC** (`src/lib/nfc.ts`): læs/skriv i browseren virker kun i Chrome på Android (ikke i iframe). iPhone læser selv taggets link, men kan ikke skrive.
+- **Originaler og kopier**: `src/lib/gearQr.ts`, `src/lib/nfc.ts` og `src/components/gearqr/` rettes HER. MY har kopier af QrScanner, VideoClip og GearFault, CHECK af QrScanner; EventDay har JS-udgaver (`gearQr.js`, `nfc.js`, `warehouse/GearScanner.jsx`), QR-appen har `nfc.js`.
 
 ## Admin-login (kode, tjekket på serveren)
 

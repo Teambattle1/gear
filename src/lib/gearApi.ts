@@ -1,4 +1,5 @@
 import { supabase } from "./supabase";
+import type { GearQrItem } from "./gearQr";
 
 export type Gear = {
   id: string;
@@ -25,6 +26,8 @@ export type Gear = {
   // Deles med EventDay's gearvælger.
   working_guns?: number | null;
   crew_note?: string | null;
+  /** Unik QR-kode (laves og låses af databasen). */
+  qr_code?: string;
   // Vedligehold — findes på den delte gear-tabel (ejes/redigeres primært i CREW),
   // her kun læst til oversigten. Hentes allerede med via select("*").
   maintenance_date?: string | null;
@@ -411,4 +414,81 @@ export async function listEmployees(): Promise<Array<{ id: string; navn: string 
     .order("navn");
   if (error) throw error;
   return data || [];
+}
+
+// ---- QR-labels --------------------------------------------------------------
+const QR_PAGE = 1000; // databasen giver højst 1000 rækker pr. kald
+
+export async function listGearQr(): Promise<GearQrItem[]> {
+  const out: GearQrItem[] = [];
+  for (let from = 0; ; from += QR_PAGE) {
+    const { data, error } = await supabase
+      .from("gear_qr_v")
+      .select("*")
+      .order("qr_code")
+      .range(from, from + QR_PAGE - 1);
+    if (error) throw error;
+    out.push(...(data as GearQrItem[]));
+    if (data.length < QR_PAGE) return out;
+  }
+}
+
+// ───── Fejl-log, brug og mærkning (migration 20261225100000_gear_qr.sql) ─────
+
+export interface FaultMedia { url: string; type: string }
+export interface GearLogData {
+  faults: { id: string; text: string; at: string; by: string | null; status: string; put_aside: boolean; resolved_at: string | null; note: string | null; event_id: number | null; media: FaultMedia[] }[];
+  uses: { job_id: string; event_id: number | null; date: string; city: string | null; customer: string | null; out_at: string | null; out_by: string | null; home_at: string | null; home_by: string | null; faulty: boolean }[];
+}
+export async function fetchGearLog(code: string): Promise<GearLogData | null> {
+  const { data, error } = await supabase.rpc("gear_log", { p_code: code });
+  if (error) throw error;
+  return data as GearLogData | null;
+}
+
+export interface OpenFault { id: string; qr_code: string; title: string; description: string | null; reporter_name: string | null; reported_at: string; put_aside: boolean; gear_issue_attachments: { url: string; name: string | null }[] }
+/** Alle åbne fejl fra scanninger, også på tablets, bokse og paller. Lagt fra først. */
+export async function listOpenFaults(): Promise<OpenFault[]> {
+  const { data, error } = await supabase
+    .from("gear_issues")
+    .select("id, qr_code, title, description, reporter_name, reported_at, put_aside, gear_issue_attachments(url, name)")
+    .not("qr_code", "is", null)
+    .neq("status", "resolved")
+    .order("put_aside", { ascending: false })
+    .order("reported_at", { ascending: true });
+  if (error) throw error;
+  return data as OpenFault[];
+}
+/** Lavet: databasen sætter gearet i drift og lukker opgaven i TODO og «Fejl & mangler». */
+export async function resolveFault(id: string, note: string) {
+  const { error } = await supabase
+    .from("gear_issues")
+    .update({ status: "resolved", resolved_at: new Date().toISOString(), resolution_note: note.trim() || null })
+    .eq("id", id);
+  if (error) throw error;
+}
+
+/** Punkterne på en pakkeliste i CHECK som enheder, der kan få QR eller NFC (koderne laves første gang). */
+export async function listItemsToTag(listId: string): Promise<GearQrItem[]> {
+  const { data, error } = await supabase.rpc("check_list_tags", { p_list: listId });
+  if (error) throw error;
+  const rows = data as { code: string; label: string; activity: string }[];
+  return rows
+    .filter((r, i) => rows.findIndex((x) => x.code === r.code) === i) // samme ting to gange på listen = ét tag
+    .map((r) => ({
+      qr_code: r.code, kind: "item", item_id: r.code, gear_id: null, label: r.label, type_name: "Punkt", activity_id: null,
+      activity_name: `Pakkeliste ${r.activity.replace(/^team(.)/, (_, c: string) => `Team${c.toUpperCase()}`)}`, location: null, color_code: null, image_url: null,
+      out_of_service: false, out_of_service_reason: null, note: null, parts: 0, fault: null,
+    }));
+}
+
+export interface GearTag { code: string; qr_at: string | null; nfc_at: string | null }
+export async function listGearTags(): Promise<GearTag[]> {
+  const { data, error } = await supabase.from("gear_tags").select("code, qr_at, nfc_at").limit(5000);
+  if (error) throw error;
+  return data as GearTag[];
+}
+export async function saveGearTag(code: string, kind: "qr" | "nfc", by: string | null) {
+  const { error } = await supabase.from("gear_tags").upsert({ code, [`${kind}_at`]: new Date().toISOString(), [`${kind}_by`]: by });
+  if (error) throw error;
 }
